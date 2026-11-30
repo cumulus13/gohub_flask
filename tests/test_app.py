@@ -1,5 +1,6 @@
 import importlib
 import tempfile
+
 import pytest
 
 
@@ -13,7 +14,8 @@ class FakeResp:
 def client(monkeypatch):
     d = tempfile.mkdtemp()
     monkeypatch.setenv("CACHE_DIR", d + "/c"); monkeypatch.setenv("DB_PATH", d + "/db.sqlite")
-    import app as a; importlib.reload(a)
+    import app as a
+    importlib.reload(a)
     calls = []
     def fake_get(url, **kw):
         calls.append(url)

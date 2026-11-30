@@ -1,5 +1,11 @@
 """gohub_flask - caching Go module proxy (GOPROXY protocol) with a modern web UI."""
-import os, re, time, sqlite3, threading, logging
+import logging
+import os
+import re
+import shutil
+import sqlite3
+import threading
+import time
 from contextlib import closing
 from pathlib import Path
 
@@ -94,8 +100,7 @@ def fetch(rel, mutable=False, ups=None, kind="mod", module="", version="", urel=
             dest.parent.mkdir(parents=True, exist_ok=True)
             tmp = dest.with_suffix(dest.suffix + f".{os.getpid()}.tmp")
             with open(tmp, "wb") as f:
-                for chunk in r.iter_content(65536):
-                    f.write(chunk)
+                f.writelines(r.iter_content(65536))
             os.replace(tmp, dest)
             if module:
                 db("INSERT OR REPLACE INTO entries(rel,module,version,kind,size,hits,cached_at,last_hit) "
@@ -117,7 +122,7 @@ def serve(rel, kind, mutable=False, **kw):
     bump("hits" if hit else "misses")
     db("UPDATE entries SET hits=hits+1,last_hit=? WHERE rel=?", (time.time(), rel), write=True)
     resp = send_file(path, mimetype=MIME[kind], conditional=True)
-    resp.headers["Cache-Control"] = "public, max-age=%d" % (MUTABLE_TTL if mutable else 31536000)
+    resp.headers["Cache-Control"] = f"public, max-age={MUTABLE_TTL if mutable else 31536000}"
     resp.headers["X-Gohub-Cache"] = "HIT" if hit else "MISS"
     return resp
 
@@ -191,7 +196,6 @@ def purge(module):
     _admin()
     mod = encode(module)
     if not MOD_RE.fullmatch(mod) or ".." in mod: abort(400)
-    import shutil
     shutil.rmtree(CACHE_DIR / mod, ignore_errors=True)
     db("DELETE FROM entries WHERE module=?", (module,), write=True)
     return jsonify(purged=module)
