@@ -8,10 +8,12 @@ import threading
 import time
 from contextlib import closing
 from pathlib import Path
-
+from envdot import load_env
+load_env()
 import requests
 from flask import Flask, Response, abort, jsonify, render_template, request, send_file
 
+FAVICON_PATH = Path(os.getenv("FAVICON_PATH", "./templates/favicon/logo_500_16.ico"))
 CACHE_DIR = Path(os.getenv("CACHE_DIR", "./data/cache"))
 DB_PATH = Path(os.getenv("DB_PATH", "./data/gohub.db"))
 UPSTREAMS = [u.strip().rstrip("/") for u in os.getenv(
@@ -161,6 +163,11 @@ def sumdb(p):
 def index():
     return render_template("index.html")
 
+@app.route("/favicon.ico")
+def favicon():
+    if FAVICON_PATH.is_file():
+        return send_file(FAVICON_PATH.resolve(), conditional=True)
+    abort(404)
 
 @app.route("/healthz")
 def healthz():
@@ -222,4 +229,4 @@ def prefetch():
 
 init_db()
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "8080")))
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5004")))

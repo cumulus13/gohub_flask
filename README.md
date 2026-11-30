@@ -1,6 +1,15 @@
 # gohub_flask
 
 A caching **Go module proxy** (GOPROXY protocol) built with Flask, in the spirit of pypihub, gemhub and composerhub_flask.
+
+
+<p align="center">
+  <a href="https://raw.githubusercontent.com/cumulus13/gohub_flask/refs/heads/master/images/logo.png" target="_blank">
+    <img src="https://raw.githubusercontent.com/cumulus13/gohub_flask/refs/heads/master/images/logo.png" width="60%" alt="logo">
+  </a>
+</p>
+
+
 Language: **English** · [Bahasa Indonesia](README.id.md)
 
 ## Why

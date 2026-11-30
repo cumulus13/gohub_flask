@@ -24,3 +24,6 @@ config.json
 config.ini
 .venv/
 *.pyc
+
+# Added entries (1 items)
+logo.jpg

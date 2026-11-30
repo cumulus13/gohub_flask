@@ -3,6 +3,12 @@
 **Go module proxy** dengan cache (protokol GOPROXY) berbasis Flask, sejenis pypihub, gemhub, dan composerhub_flask.
 Bahasa: [English](README.md) · **Bahasa Indonesia**
 
+<p align="center">
+  <a href="https://raw.githubusercontent.com/cumulus13/gohub_flask/refs/heads/master/images/logo.png" target="_blank">
+    <img src="https://raw.githubusercontent.com/cumulus13/gohub_flask/refs/heads/master/images/logo.png" width="60%" alt="logo">
+  </a>
+</p>
+
 ## Mengapa
 `go mod download` menghubungi `proxy.golang.org` setiap build bersih. Di jaringan lambat atau tidak stabil muncul error seperti
 `net/http: TLS handshake timeout`. gohub menyimpan semua modul di disk sendiri, sehingga build berikutnya tidak perlu keluar jaringan lokal.
