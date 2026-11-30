@@ -16,8 +16,9 @@ from flask import Flask, Response, abort, jsonify, render_template, request, sen
 FAVICON_PATH = Path(os.getenv("FAVICON_PATH", "./templates/favicon/logo_500_16.ico"))
 CACHE_DIR = Path(os.getenv("CACHE_DIR", "./data/cache"))
 DB_PATH = Path(os.getenv("DB_PATH", "./data/gohub.db"))
-UPSTREAMS = [u.strip().rstrip("/") for u in os.getenv(
-    "UPSTREAMS", "https://proxy.golang.org,https://goproxy.io").split(",") if u.strip()]
+# # UPSTREAMS = [u.strip().rstrip("/") for u in os.getenv(
+#     "UPSTREAMS", "https://proxy.golang.org,https://goproxy.io").split(",") if u.strip()]
+UPSTREAMS = os.getenv("UPSTREAMS", ["https://proxy.golang.org,https://goproxy.io"], cast_type=list)
 SUMDB = os.getenv("SUMDB_UPSTREAM", "https://sum.golang.org").rstrip("/")
 MUTABLE_TTL = int(os.getenv("MUTABLE_TTL", "300"))  # seconds for @v/list and @latest
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
