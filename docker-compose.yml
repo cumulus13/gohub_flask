@@ -1,0 +1,12 @@
+services:
+  gohub:
+    build: .
+    ports: ["8080:8080"]
+    volumes: ["gohub-data:/data"]
+    environment:
+      UPSTREAMS: https://proxy.golang.org,https://goproxy.io   # fallback order
+      MUTABLE_TTL: "300"
+      ADMIN_TOKEN: ""        # set to enable DELETE /api/cache/<module>
+    restart: unless-stopped
+volumes:
+  gohub-data:
