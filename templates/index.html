@@ -1,57 +1,128 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>gohub · Go module cache</title>
-<link rel="icon" href="/favicon.ico">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
-<style>
-:root{--bg:#f3f6f4;--surface:#fff;--ink:#12231f;--mute:#5d6f69;--line:#d8e2de;--go:#007d9c;--go-soft:#dff3f7;--code:#0e2a2f;--code-ink:#d7f4ee;--ok:#1b7f4b}
-@media(prefers-color-scheme:dark){:root{--bg:#0c1715;--surface:#13221f;--ink:#e4f1ed;--mute:#8da39c;--line:#223631;--go:#3fd0ee;--go-soft:#12363d;--code:#07100f;--code-ink:#d7f4ee}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Bricolage Grotesque",system-ui,sans-serif}
-main{max-width:980px;margin:0 auto;padding:clamp(20px,5vw,56px)}
-h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.05;margin:.2em 0 .3em;letter-spacing:-.02em}
-p.lead{color:var(--mute);max-width:56ch;margin:0 0 28px}
-.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
-.cmd{background:var(--code);color:var(--code-ink);border-radius:14px;padding:18px 20px;display:flex;gap:14px;align-items:center;justify-content:space-between;font-size:clamp(.8rem,2.4vw,1.05rem);overflow-x:auto}
-.cmd span{white-space:nowrap}.cmd b{color:#3fd0ee;font-weight:600}
-button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:8px 14px}
-button.primary{background:var(--go);border-color:var(--go);color:#fff}
-button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--go);outline-offset:2px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:28px 0}
-.stat{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
-.stat strong{display:block;font-size:1.7rem}.stat small{color:var(--mute)}
-section{margin-top:36px}h2{font-size:1.25rem;margin:0 0 12px}
-input,textarea{width:100%;font:inherit;padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
-textarea{font-family:"JetBrains Mono",monospace;font-size:.85rem;min-height:90px}
-table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:12px}
-th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line)}th{color:var(--mute);font-weight:400;font-size:.9rem}
-tr:last-child td{border:0}td.n{text-align:right;font-variant-numeric:tabular-nums}
-.tbl{overflow-x:auto}.empty{color:var(--mute);padding:20px;text-align:center}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
-.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--ok)}
-@media(prefers-reduced-motion:no-preference){.stat strong{transition:opacity .3s}}
-</style></head><body><main>
-<h1>Every Go module, fetched once.</h1>
-<p class="lead">gohub caches modules from the Go proxy on your own disk, so builds keep working when the network is slow.</p>
-<div class="cmd mono"><span><b>go env -w</b> GOPROXY=<span id="url">…</span>,direct</span><button class="primary" id="copy">Copy</button></div>
-<div class="stats" id="stats"></div>
-<section><h2>Cached modules</h2><input id="q" type="search" placeholder="Search modules, e.g. pgx" aria-label="Search modules">
-<div class="tbl"><table><thead><tr><th>Module</th><th class="n">Versions</th><th class="n">Size</th><th class="n">Hits</th></tr></thead><tbody id="rows"></tbody></table></div></section>
-<section><h2>Warm the cache</h2><p class="lead" style="margin-bottom:10px">Paste the contents of a <span class="mono">go.sum</span> file to download all its modules ahead of time.</p>
-<textarea id="gosum" placeholder="github.com/jackc/pgx/v5 v5.7.1 h1:…"></textarea>
-<div class="row"><button class="primary" id="warm">Download modules</button><span id="msg" class="mono"></span></div></section>
-</main>
-<script>
-const $=s=>document.querySelector(s),origin=location.origin+"/";$("#url").textContent=origin;
-const fmt=b=>b>1e9?(b/1e9).toFixed(1)+" GB":b>1e6?(b/1e6).toFixed(1)+" MB":Math.round(b/1e3)+" KB";
-$("#copy").onclick=async e=>{await navigator.clipboard.writeText(`go env -w GOPROXY=${origin},direct`);e.target.textContent="Copied";setTimeout(()=>e.target.textContent="Copy",1500)};
-async function stats(){const s=await (await fetch("/api/stats")).json();
-$("#stats").innerHTML=[["Modules",s.modules],["Versions",s.versions],["Disk used",fmt(s.bytes)],["Cache hit rate",Math.round(s.hit_ratio*100)+"%"]]
-.map(([k,v])=>`<div class="stat"><strong>${v}</strong><small>${k}</small></div>`).join("")}
-async function list(){const d=await (await fetch("/api/modules?q="+encodeURIComponent($("#q").value))).json(),tb=$("#rows");tb.textContent="";
-if(!d.length){tb.innerHTML='<tr><td colspan="4" class="empty">No modules cached yet. Run <span class="mono">go mod download</span> with the GOPROXY above.</td></tr>';return}
-for(const m of d){const tr=document.createElement("tr");[m.module,m.versions,fmt(m.size||0),m.hits].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(i)td.className="n";else td.className="mono";tr.append(td)});tb.append(tr)}}
-let t;$("#q").oninput=()=>{clearTimeout(t);t=setTimeout(list,250)};
-$("#warm").onclick=async()=>{const r=await fetch("/api/prefetch",{method:"POST",body:$("#gosum").value});const j=await r.json();$("#msg").textContent=`${j.queued} modules queued`;setTimeout(()=>{stats();list()},4000)};
-stats();list();setInterval(stats,15000);
-</script></body></html>
+{% extends "base.html" %}
+{% from "_macros.html" import icon, copy_button, pager %}
+{% block main %}
+{% set cmd_base = 'GOPROXY=' ~ goproxy ~ ',direct go get' %}
+{% set filtering = state.q %}
+
+<section class="hero">
+  <div class="container-xl">
+    <h1 class="hero__title">Go modules, served locally.</h1>
+    <p class="hero__lede">Every module is downloaded from the upstream Go proxy the first time it is requested, then kept on this server. Later builds never leave your network.</p>
+
+    <form class="finder-form" method="get" action="{{ url_for('index') }}" role="search" data-finder>
+      <div class="finder">
+        <label class="visually-hidden" for="pkg-search">Find a module</label>
+        {{ icon('search', 'finder__icon') }}
+        <input id="pkg-search" class="finder__input" name="q" type="search" value="{{ state.q }}" maxlength="100"
+               placeholder="Search or enter a module path" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search">
+        <kbd class="finder__hint" aria-hidden="true">/</kbd>
+      </div>
+      {% if state.sort != 'name' or state.dir != 'asc' %}<input type="hidden" name="sort" value="{{ state.sort }}"><input type="hidden" name="dir" value="{{ state.dir }}">{% endif %}
+      <button class="visually-hidden" type="submit">Search</button>
+    </form>
+
+    <div id="hero-cmd">
+      <div class="cmd cmd--prompt">
+        <code id="cmd-main">{{ cmd_base }} <span class="cmd__pkg">{{ command_package }}</span></code>
+        {{ copy_button('cmd-main') }}
+      </div>
+      {% if upstream_note %}
+      <p class="cmd__note">Not stored on this server yet. Fetching it through this proxy downloads it from the upstream proxy and keeps a copy here.</p>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="index" id="results" aria-labelledby="index-title">
+  <div class="container-xl">
+    <div class="index__head">
+      <div>
+        <h2 id="index-title" class="index__title">Modules</h2>
+        {% if stats.modules %}
+        <p class="index__summary">
+          {% if filtering -%}
+            {{ '{:,}'.format(listing.total) }} of {{ '{:,}'.format(stats.modules) }} module{{ '' if stats.modules == 1 else 's' }}
+          {%- else -%}
+            {{ '{:,}'.format(stats.modules) }} module{{ '' if stats.modules == 1 else 's' }}, {{ '{:,}'.format(stats.versions) }} version{{ '' if stats.versions == 1 else 's' }}, {{ stats.size|filesize }} on disk
+          {%- endif %}
+        </p>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if listing.items %}
+    <div class="table-wrap">
+      <table class="pkgs">
+        <caption class="visually-hidden">Modules stored on this server, page {{ listing.page }} of {{ listing.pages }}</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="c-name" aria-sort="{{ aria_sort('name') }}"><a class="sort" href="{{ sort_url('name') }}" data-nav>Module</a></th>
+            <th scope="col" class="c-version">Latest</th>
+            <th scope="col" class="c-files num" aria-sort="{{ aria_sort('versions') }}"><a class="sort" href="{{ sort_url('versions') }}" data-nav>Versions</a></th>
+            <th scope="col" class="c-size num" aria-sort="{{ aria_sort('size') }}"><a class="sort" href="{{ sort_url('size') }}" data-nav>Size</a></th>
+            <th scope="col" class="c-updated num" aria-sort="{{ aria_sort('updated') }}"><a class="sort" href="{{ sort_url('updated') }}" data-nav>Updated</a></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in listing.items %}
+          <tr>
+            <th scope="row" class="c-name"><a class="pkgs__link" href="{{ project_url(p.name) }}">{{ p.name }}</a></th>
+            <td class="c-version">{{ p.latest or '–' }}</td>
+            <td class="c-files num">{{ p.versions }}</td>
+            <td class="c-size num">{{ p.size|filesize }}</td>
+            <td class="c-updated num"><time datetime="{{ p.updated|utc_iso }}" title="{{ p.updated|utc_text }}">{{ p.updated|ago }}</time></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="list-foot">
+      <p class="list-foot__range">Showing {{ '{:,}'.format(listing.first) }} to {{ '{:,}'.format(listing.last) }} of {{ '{:,}'.format(listing.total) }}</p>
+      {{ pager(listing.page, listing.pages, numbers, page_url, 'Module list pages') }}
+    </div>
+    {% elif stats.modules %}
+    <p class="nomatch">No modules{% if state.q %} match "{{ state.q }}"{% endif %}.
+      <a href="{{ clear_url }}" data-nav>Clear the search</a></p>
+    {% else %}
+    <div class="empty">
+      {{ icon('inbox', 'empty__icon') }}
+      <h3 class="empty__title">Nothing is stored here yet</h3>
+      <p>Point the go command at this proxy and run <code class="inline">go mod download</code>. Every module is cached on first use.</p>
+      <p><a class="btn-ph" href="#setup">See how to use this proxy</a></p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<section id="setup" class="setup" aria-labelledby="setup-title">
+  <div class="container-xl">
+    <h2 id="setup-title" class="index__title">Use this proxy</h2>
+    <ul class="tabs nav" role="tablist">
+      <li role="presentation"><button class="tabs__btn active" id="tab-go" data-bs-toggle="tab" data-bs-target="#pane-go" type="button" role="tab" aria-controls="pane-go" aria-selected="true">Use with go</button></li>
+      <li role="presentation"><button class="tabs__btn" id="tab-docker" data-bs-toggle="tab" data-bs-target="#pane-docker" type="button" role="tab" aria-controls="pane-docker" aria-selected="false">Docker build</button></li>
+      <li role="presentation"><button class="tabs__btn" id="tab-warm" data-bs-toggle="tab" data-bs-target="#pane-warm" type="button" role="tab" aria-controls="pane-warm" aria-selected="false">Warm the cache</button></li>
+    </ul>
+    <div class="tab-content">
+      <div class="tab-pane show active" id="pane-go" role="tabpanel" aria-labelledby="tab-go" tabindex="0">
+        <p>Point go at this server once, and every download goes through it. <code class="inline">direct</code> is the fallback for modules this proxy cannot serve.</p>
+        <div class="cmd cmd--prompt"><code id="code-go-env">go env -w GOPROXY={{ goproxy }},direct</code>{{ copy_button('code-go-env') }}</div>
+        <p>To use it for a single command instead (PowerShell: <code class="inline">$env:GOPROXY="{{ goproxy }},direct"</code>):</p>
+        <div class="cmd cmd--prompt"><code id="code-go-once">{{ cmd_base }} github.com/org/module@latest</code>{{ copy_button('code-go-once') }}</div>
+        <p>Private modules must skip the proxy and the checksum database:</p>
+        <div class="cmd cmd--prompt"><code id="code-private">go env -w GOPRIVATE=git.example.com/*</code>{{ copy_button('code-private') }}</div>
+      </div>
+      <div class="tab-pane" id="pane-docker" role="tabpanel" aria-labelledby="tab-docker" tabindex="0">
+        <p>Pass the proxy into the build, with the public proxy as a fallback. Use an address the build container can reach (not <code class="inline">localhost</code>).</p>
+        <div class="cmd"><code id="code-docker">ARG GOPROXY={{ goproxy }},https://proxy.golang.org,direct
+ENV GOPROXY=$GOPROXY
+RUN go mod download</code>{{ copy_button('code-docker') }}</div>
+        {% if auth_enabled %}<p class="note">The go command refuses to send a username and password over plain http, so the proxy paths are not password protected by default. Restrict them with <code class="inline">ALLOWED_NETS</code> or serve gohub over https.</p>{% endif %}
+      </div>
+      <div class="tab-pane" id="pane-warm" role="tabpanel" aria-labelledby="tab-warm" tabindex="0">
+        <p>Download every module of a project ahead of time by sending its <code class="inline">go.sum</code> (or <code class="inline">go.mod</code>):</p>
+        <div class="cmd cmd--prompt"><code id="code-warm">curl -X POST --data-binary @go.sum {{ base_url }}/api/prefetch</code>{{ copy_button('code-warm') }}</div>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

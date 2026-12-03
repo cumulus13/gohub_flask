@@ -5,13 +5,14 @@
 ```mermaid
 flowchart LR
   Dev[go build / go mod download] -->|GOPROXY| Hub[gohub Flask + gunicorn]
-  CI[CI runners / Docker builds] -->|GOPROXY| Hub
+  CI[CI / Docker builds] -->|GOPROXY| Hub
+  UI[Web UI: index + /project/module] --> Hub
   Hub --> Disk[(Disk cache)]
-  Hub --> DB[(SQLite stats)]
+  Hub --> SQL[(SQLite or PostgreSQL)]
+  Hub <-->|optional| Redis[(Redis)]
   Hub -->|miss| U1[proxy.golang.org]
   Hub -.->|fallback| U2[goproxy.io]
   Hub -->|sumdb| S[sum.golang.org]
-  UI[Web UI] --> Hub
 ```
 
 ## Request flow
@@ -19,28 +20,37 @@ flowchart LR
 sequenceDiagram
   participant C as go command
   participant H as gohub
-  participant D as Disk
+  participant R as Redis
+  participant D as Disk cache
   participant U as Upstreams
-  C->>H: GET /mod/@v/v1.2.3.zip
-  H->>D: exists?
-  alt HIT
-    D-->>H: file
-  else MISS
-    H->>U: try upstream 1, then 2
-    U-->>H: 200 stream
-    H->>D: write temp file, atomic rename
+  C->>H: GET /mod/@v/v1.2.3.mod
+  H->>R: GET object
+  alt Redis HIT
+    R-->>H: bytes
+  else Redis miss or disabled
+    H->>D: exists?
+    alt disk HIT
+      D-->>H: file
+    else MISS
+      H->>U: upstream 1, then 2
+      U-->>H: 200 stream
+      H->>D: temp file + atomic rename
+    end
+    H->>R: SETEX (small objects only)
   end
-  H-->>C: zip + X-Gohub-Cache
+  H->>R: HINCRBY counters
+  H-->>C: response + X-Gohub-Cache
 ```
 
-## Cache policy
+## Cache layers and policy
 ```mermaid
 flowchart TD
-  R[Request] --> K{Kind}
-  K -->|.info .mod .zip| I[Immutable: cache forever]
+  Req[Request] --> K{Kind}
+  K -->|.zip| Z[Disk only]
+  K -->|.info .mod| I[Immutable: keep on disk + Redis REDIS_TTL]
   K -->|@v/list, @latest| M{Older than MUTABLE_TTL?}
   M -->|no| Serve[Serve cache]
-  M -->|yes| Re[Refetch]
+  M -->|yes| Re[Refetch upstream]
   Re -->|upstream down| Stale[Serve stale copy]
   Re -->|ok| Serve
 ```
@@ -48,10 +58,21 @@ flowchart TD
 ## Data model
 ```mermaid
 erDiagram
-  ENTRIES { text rel PK  text module  text version  text kind  int size  int hits  real cached_at  real last_hit }
-  COUNTERS { text name PK  int value }
+  ENTRIES { text rel PK  text module  text version  text kind  bigint size  bigint hits  float cached_at  float last_hit }
+  COUNTERS { text name PK  bigint value }
 ```
-Module paths are stored case-encoded on disk (`!burnt!sushi`), as the Go protocol requires, and decoded for display.
+Module paths are stored case-encoded on disk (`!burnt!sushi`), as the Go protocol requires, and decoded for display. Counters are buffered in Redis and flushed to the SQL database every `FLUSH_INTERVAL` seconds and on every `/api/stats` call.
+
+## Access control
+```mermaid
+flowchart TD
+  R[Request arrives] --> P{Proxy path?}
+  P -->|yes| N{Valid /t/token/ prefix or client address in ALLOWED_NETS or Basic auth (AUTH_SCOPE=all)?}
+  N -->|yes| S[Serve]
+  N -->|no| F[403 or 401, address logged]
+  P -->|no| U[Web UI and /api: Basic auth if AUTH_USERS is set]
+  U --> S
+```
 
 ## 👤 Author
         

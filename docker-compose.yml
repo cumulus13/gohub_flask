@@ -1,12 +1,54 @@
 services:
   gohub:
     build: .
-    ports: ["8080:8080"]
-    volumes: ["gohub-data:/data"]
-    environment:
-      UPSTREAMS: https://proxy.golang.org,https://goproxy.io   # fallback order
-      MUTABLE_TTL: "300"
-      ADMIN_TOKEN: ""        # set to enable DELETE /api/cache/<module>
-    restart: unless-stopped
-volumes:
-  gohub-data:
+    container_name: gohub
+    hostname: gohub
+    image: gohub:v1
+    ports:
+      - 5004:8080
+    volumes: ["/containers/gohub_flask/data:/data"]
+    env_file: ./docker.env
+    # environment:
+    #   UPSTREAMS: https://proxy.golang.org,https://goproxy.io   # fallback order
+    #   DATABASE_URL: postgresql://gohub:${POSTGRES_PASSWORD:-gohub}@postgres:5432/gohub
+    #   REDIS_URL: redis://redis:6379/0
+    #   MUTABLE_TTL: "300"
+    #   ADMIN_TOKEN: ""        # set to enable DELETE /api/cache/<module>
+    #   AUTH_USERS: ""         # "user:pass;user2:pass2" protects the web UI and /api
+    #   ALLOWED_NETS: ""       # e.g. "10.0.0.0/8,192.168.0.0/16" restricts the proxy paths by source address
+    #   PROXY_TOKENS: ""       # e.g. "a-long-random-token"; clients use http://host:8080/t/<token>
+    #   TRUST_PROXY: "0"
+    depends_on:
+      pg: { condition: service_healthy }
+      redis-node-1: { condition: service_healthy }
+    extends:
+      file: ../logging.yml
+      service: logging-gelf
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 256M
+        reservations:
+          memory: 128M
+  
+    # restart: unless-stopped
+#   postgres:
+#     image: postgres:16-alpine
+#     environment:
+#       POSTGRES_USER: gohub
+#       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gohub}
+#       POSTGRES_DB: gohub
+#     volumes: ["pg-data:/var/lib/postgresql/data"]
+#     healthcheck: { test: ["CMD-SHELL", "pg_isready -U gohub"], interval: 5s, retries: 10 }
+#     restart: unless-stopped
+#   redis:
+#     image: redis:7-alpine
+#     command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--appendonly", "yes"]
+#     volumes: ["redis-data:/data"]
+#     healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 10 }
+#     restart: unless-stopped
+# volumes:
+#   gohub-data:
+#   pg-data:
+#   redis-data:

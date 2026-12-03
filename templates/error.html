@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}{{ heading }} - gohub{% endblock %}
+{% block main %}
+<section class="hero hero--package">
+  <div class="container-xl">
+    <p class="crumbs"><a href="{{ url_for('index') }}">{{ icon('arrow-left') }} All modules</a></p>
+    <h1 class="hero__title hero__title--package">{{ heading }}</h1>
+    <p class="hero__lede">{{ message }}</p>
+    <p class="note">If you expected to find it, search the module list or fetch it through this proxy: modules are downloaded from the upstream proxy on first use and kept here.</p>
+  </div>
+</section>
+{% endblock %}

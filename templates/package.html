@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, copy_button, pager %}
+{% block title %}{{ d.name }} {{ shown }} - gohub{% endblock %}
+{% set kinds = {'zip': 'Source archive', 'mod': 'go.mod', 'info': 'Metadata'} %}
+
+{% macro release_rows(rows) %}
+{% for r in rows %}
+<tr>
+  <th scope="row" class="c-name"><a class="rel__link" href="{{ project_url(d.name, r.version) }}"{% if r.version == shown %} aria-current="page"{% endif %}>{{ r.version }}</a></th>
+  <td class="c-updated">{% if r.released %}<time datetime="{{ r.released }}" title="{{ r.released|iso_text }}">{{ r.released|iso_date }}</time>{% endif %}</td>
+  <td class="c-notes">
+    {% if r.latest %}<span class="badge-ph badge-ph--latest">Latest</span>{% endif %}
+    {% if r.pre %}<span class="badge-ph">Pre-release</span>{% endif %}
+  </td>
+  <td class="c-source num">{{ r.hits|compact }} <span class="muted">hits</span></td>
+</tr>
+{% endfor %}
+{% endmacro %}
+
+{% macro dep_list(rows) %}
+<ul class="dep-list">{% for x in rows %}<li><code>{% if x.cached %}<a href="{{ project_url(x.module, x.version) }}">{{ x.module }}</a>{% else %}{{ x.module }}{% endif %} {{ x.version }}</code></li>{% endfor %}</ul>
+{% endmacro %}
+
+{% block main %}
+{% set cmd_base = 'GOPROXY=' ~ goproxy ~ ',direct go get' %}
+{% set sv = d.shown %}
+<section class="hero hero--package">
+  <div class="container-xl">
+    <p class="crumbs"><a href="{{ url_for('index') }}">{{ icon('arrow-left') }} All modules</a></p>
+    <h1 class="hero__title hero__title--package">{{ d.name }} <span class="pkg-ver">{{ shown }}</span></h1>
+    <p class="pkg-badges">
+      {% if d.is_latest %}<span class="badge-ph badge-ph--latest">Latest version</span>{% else %}<a class="badge-ph" href="{{ project_url(d.name) }}">Not the latest. See the latest release</a>{% endif %}
+      {% if sv.pre %}<span class="badge-ph">Pre-release</span>{% endif %}
+      {% if sv.released %}<span class="pkg-released">Released: {{ sv.released|iso_date }}</span>{% endif %}
+    </p>
+    <p class="hero__lede">{{ sv.files|length }} file{{ '' if sv.files|length == 1 else 's' }}, {{ sv.size|filesize }} on this server{% if d.packages %}, {{ d.packages|length }} package{{ '' if d.packages|length == 1 else 's' }}{% endif %}.</p>
+    <div class="cmd cmd--prompt">
+      <code id="cmd-main">{{ cmd_base }} {{ install_target }}</code>
+      {{ copy_button('cmd-main') }}
+    </div>
+  </div>
+</section>
+
+<div class="container-xl pkg-layout">
+  <aside class="pkg-side" aria-label="Module details">
+    <nav class="side-block side-block--nav" aria-label="On this page">
+      <h2 class="side-block__title">On this page</h2>
+      <ul class="side-nav">
+        <li><a href="#description">Description</a></li>
+        {% if d.deps.direct or d.deps.indirect %}<li><a href="#dependencies">Dependencies</a></li>{% endif %}
+        {% if d.packages %}<li><a href="#packages">Packages</a></li>{% endif %}
+        <li><a href="#history">Release history</a></li>
+        <li><a href="#version-files">Download files</a></li>
+        <li><a href="#files">All files here</a></li>
+      </ul>
+    </nav>
+    <div class="side-block">
+      <h2 class="side-block__title">Project links</h2>
+      <ul class="side-links">
+        {% if d.repo %}<li><a href="{{ d.repo }}" rel="nofollow noopener noreferrer" target="_blank">Repository</a></li>{% endif %}
+        <li><a href="https://pkg.go.dev/{{ d.name }}@{{ shown }}" rel="nofollow noopener noreferrer" target="_blank">pkg.go.dev</a></li>
+        <li><a href="{{ url_for('api_module', spec=d.name ~ '@' ~ shown) }}">JSON</a></li>
+      </ul>
+    </div>
+    <div class="side-block">
+      <h2 class="side-block__title">Meta</h2>
+      <dl class="side-meta">
+        {% if d.license %}<dt>License</dt><dd>{{ d.license }}</dd>{% endif %}
+        {% if d.go %}<dt>Requires</dt><dd>Go {{ d.go }}</dd>{% endif %}
+        {% if d.unpacked %}<dt>Unpacked</dt><dd>{{ d.unpacked|filesize }}, {{ d.zip_files|thousands }} files</dd>{% endif %}
+        <dt>Cached</dt><dd>{{ sv.cached_at|ago }}</dd>
+      </dl>
+    </div>
+    <div class="side-block" id="downloads">
+      <h2 class="side-block__title">Downloads</h2>
+      <dl class="side-meta side-stats">
+        <dt>Last day</dt><dd title="{{ d.stats.day|thousands }}">{{ d.stats.day|compact }}</dd>
+        <dt>Last week</dt><dd title="{{ d.stats.week|thousands }}">{{ d.stats.week|compact }}</dd>
+        <dt>Last month</dt><dd title="{{ d.stats.month|thousands }}">{{ d.stats.month|compact }}</dd>
+      </dl>
+      {% if d.chart %}
+      <svg class="spark" viewBox="0 0 180 40" role="img" aria-label="Downloads per day, last {{ d.chart_days }} days with data" preserveAspectRatio="none"><polyline points="{{ d.chart }}"/></svg>
+      {% endif %}
+      <p class="side-stats__note">Source archives served by this proxy for all versions of {{ d.name }}. These are not downloads counted by the upstream proxy.</p>
+    </div>
+  </aside>
+
+  <div class="pkg-main">
+    <section id="description" class="pkg-section" aria-labelledby="description-title">
+      <h2 id="description-title" class="pkg-section__title">Description{% if d.readme_name %} <span class="pkg-section__count">{{ d.readme_name }}</span>{% endif %}</h2>
+      {% if d.readme_html %}
+      <div class="readme">{{ d.readme_html|safe }}</div>
+      {% elif d.readme %}
+      <pre class="readme-plain">{{ d.readme[:100000] }}</pre>
+      {% else %}
+      <p class="note">This version has no README at the top of its source archive{% if not sv.files|selectattr('kind', 'equalto', 'zip')|list %} (the source archive is not cached yet){% endif %}.</p>
+      {% endif %}
+    </section>
+
+    {% if d.deps.direct or d.deps.indirect %}
+    <section id="dependencies" class="pkg-section" aria-labelledby="deps-title">
+      <h2 id="deps-title" class="pkg-section__title">Dependencies</h2>
+      {% if d.deps.direct %}<h3 class="dep-head">Required</h3>{{ dep_list(d.deps.direct) }}{% endif %}
+      {% if d.deps.indirect %}<h3 class="dep-head">Indirect</h3>{{ dep_list(d.deps.indirect) }}{% endif %}
+    </section>
+    {% endif %}
+
+    {% if d.packages %}
+    <section id="packages" class="pkg-section" aria-labelledby="packages-title">
+      <h2 id="packages-title" class="pkg-section__title">Packages <span class="pkg-section__count">{{ d.packages|length }}</span></h2>
+      <ul class="dep-list">{% for p in d.packages %}<li><code><a href="https://pkg.go.dev/{{ d.name }}{{ '/' ~ p if p else '' }}@{{ shown }}" rel="nofollow noopener noreferrer" target="_blank">{{ d.name }}{{ '/' ~ p if p else '' }}</a></code></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    <section id="history" class="pkg-section" aria-labelledby="history-title">
+      <h2 id="history-title" class="pkg-section__title">Release history <span class="pkg-section__count">{{ d.versions|length }}</span></h2>
+      <div class="table-wrap">
+        <table class="pkgs rel">
+          <caption class="visually-hidden">Versions of {{ d.name }} cached here</caption>
+          <thead><tr><th scope="col" class="c-name">Version</th><th scope="col" class="c-updated">Released</th><th scope="col" class="c-notes">Notes</th><th scope="col" class="c-source num">Served</th></tr></thead>
+          <tbody>{{ release_rows(d.versions[:20]) }}</tbody>
+        </table>
+      </div>
+      {% if d.versions|length > 20 %}
+      <details class="more">
+        <summary>Show {{ d.versions|length - 20 }} older version{{ '' if d.versions|length - 20 == 1 else 's' }}</summary>
+        <div class="table-wrap"><table class="pkgs rel"><tbody>{{ release_rows(d.versions[20:]) }}</tbody></table></div>
+      </details>
+      {% endif %}
+    </section>
+
+    <section id="version-files" class="pkg-section" aria-labelledby="vf-title">
+      <h2 id="vf-title" class="pkg-section__title">Download files <span class="pkg-section__count">{{ shown }}</span></h2>
+      <p class="note note--tight">Downloading goes through this server: a file that is not stored yet is fetched from the upstream proxy once and kept.</p>
+      <div class="table-wrap">
+        <table class="pkgs files">
+          <caption class="visually-hidden">Files of {{ d.name }} {{ shown }}</caption>
+          <thead><tr><th scope="col" class="c-name">Filename</th><th scope="col" class="c-type">Type</th><th scope="col" class="c-size num">Size</th><th scope="col" class="c-updated num">Added</th><th scope="col" class="c-get"><span class="visually-hidden">Download</span></th></tr></thead>
+          <tbody>
+            {% for f in sv.files %}
+            <tr>
+              <th scope="row" class="c-name file-name">{{ f.filename }}</th>
+              <td class="c-type">{{ kinds[f.kind] }}</td>
+              <td class="c-size num">{{ f.size|filesize }}</td>
+              <td class="c-updated num"><time datetime="{{ f.added|utc_iso }}" title="{{ f.added|utc_text }}">{{ f.added|ago }}</time></td>
+              <td class="c-get"><a class="dl" href="{{ f.url }}" download>{{ icon('download') }}<span class="visually-hidden">Download {{ f.filename }}</span></a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="files" class="pkg-section" aria-labelledby="files-title">
+      <h2 id="files-title" class="pkg-section__title">All files on this server <span class="pkg-section__count">{{ d.files_total }}</span></h2>
+      <div class="table-wrap">
+        <table class="pkgs files">
+          <caption class="visually-hidden">Files of {{ d.name }} stored on this server</caption>
+          <thead><tr><th scope="col" class="c-name">Filename</th><th scope="col" class="c-type">Type</th><th scope="col" class="c-size num">Size</th><th scope="col" class="c-updated num">Added</th><th scope="col" class="c-get"><span class="visually-hidden">Download</span></th></tr></thead>
+          <tbody>
+            {% for f in d.all_files %}
+            <tr>
+              <th scope="row" class="c-name file-name">{{ f.filename }}</th>
+              <td class="c-type">{{ kinds[f.kind] }}</td>
+              <td class="c-size num">{{ f.size|filesize }}</td>
+              <td class="c-updated num"><time datetime="{{ f.added|utc_iso }}" title="{{ f.added|utc_text }}">{{ f.added|ago }}</time></td>
+              <td class="c-get"><a class="dl" href="{{ f.url }}" download>{{ icon('download') }}<span class="visually-hidden">Download {{ f.filename }}</span></a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="list-foot">
+        <p class="list-foot__range">Showing {{ d.first }} to {{ d.last }} of {{ d.files_total }}</p>
+        {{ pager(d.page, d.pages, numbers, page_url, 'File list pages') }}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

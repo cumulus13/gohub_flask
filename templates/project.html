@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} · gohub{% endblock %}
+{% block content %}
+<div class="crumb"><a href="/">Modules</a> / {{ name }}</div>
+{% if not d %}
+<div class="head"><h1 class="mono">{{ name }}</h1></div>
+<div class="note"><p>This module is not in the cache yet. Fetch it once through gohub and it will appear here:</p>
+<pre>go env -w GOPROXY={{ origin }},direct
+go get {{ name }}@latest</pre></div>
+{% else %}
+<div class="head"><h1 class="mono">{{ name }}</h1><span class="pill">{{ d.current.version }}</span></div>
+<div class="meta">
+ <div class="stat"><strong>{{ d.versions|length }}</strong><small>Cached versions</small></div>
+ <div class="stat"><strong>{{ d.current.hits }}</strong><small>Hits ({{ d.current.version }})</small></div>
+ <div class="stat"><strong>{{ d.current.published or "n/a" }}</strong><small>Published</small></div>
+ <div class="stat"><strong>{{ d.go or "n/a" }}</strong><small>go directive</small></div>
+</div>
+<pre>go get {{ name }}@{{ d.current.version }}</pre>
+<p class="crumb"><a href="https://pkg.go.dev/{{ name }}@{{ d.current.version }}" rel="noopener">pkg.go.dev</a> ·
+ <a href="/api/module/{{ name }}">JSON</a> · cached {{ d.current.cached_at|ts }}</p>
+<div class="cols">
+ <aside><h2>Versions</h2><ul class="vers">
+ {% for v in d.versions %}<li><a href="?v={{ v.version }}" class="{{ 'on' if v.version == d.current.version }}"><span class="mono">{{ v.version }}</span><span class="crumb">{{ v.hits }} hits</span></a></li>{% endfor %}
+ </ul></aside>
+ <div>
+  <h2>Files</h2>
+  <div class="tbl"><table><thead><tr><th>File</th><th class="n">Size</th><th></th></tr></thead><tbody>
+  {% for f in d.current.files %}<tr><td class="mono">{{ d.current.version }}.{{ f.kind }}</td><td class="n">{{ f.size|size }}</td><td class="n"><a href="{{ f.url }}" download>Download</a></td></tr>{% endfor %}
+  </tbody></table></div>
+  <section><h2>Dependencies ({{ d.requires|length }})</h2>
+  {% if d.requires %}<div class="tbl"><table><thead><tr><th>Module</th><th class="n">Version</th></tr></thead><tbody>
+  {% for r in d.requires %}<tr><td class="mono"><a href="/project/{{ r.module }}">{{ r.module }}</a>{% if r.indirect %} <span class="crumb">indirect</span>{% endif %}</td><td class="n mono">{{ r.version }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<p class="crumb">No dependencies recorded (or go.mod not cached).</p>{% endif %}</section>
+  {% if d.mod %}<section><h2>go.mod</h2><pre>{{ d.mod }}</pre></section>{% endif %}
+ </div>
+</div>
+{% endif %}
+{% endblock %}

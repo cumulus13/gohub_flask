@@ -5,13 +5,14 @@
 ```mermaid
 flowchart LR
   Dev[go build / go mod download] -->|GOPROXY| Hub[gohub Flask + gunicorn]
-  CI[CI runner / build Docker] -->|GOPROXY| Hub
+  CI[CI / Docker builds] -->|GOPROXY| Hub
+  UI[Web UI: index + /project/module] --> Hub
   Hub --> Disk[(Cache disk)]
-  Hub --> DB[(SQLite statistik)]
+  Hub --> SQL[(SQLite or PostgreSQL)]
+  Hub <-->|optional| Redis[(Redis)]
   Hub -->|miss| U1[proxy.golang.org]
   Hub -.->|fallback| U2[goproxy.io]
   Hub -->|sumdb| S[sum.golang.org]
-  UI[Web UI] --> Hub
 ```
 
 ## Alur permintaan
@@ -19,39 +20,59 @@ flowchart LR
 sequenceDiagram
   participant C as perintah go
   participant H as gohub
-  participant D as Disk
-  participant U as Upstream
-  C->>H: GET /mod/@v/v1.2.3.zip
-  H->>D: ada?
-  alt HIT
-    D-->>H: file
-  else MISS
-    H->>U: coba upstream 1, lalu 2
-    U-->>H: 200 stream
-    H->>D: tulis file sementara, rename atomik
+  participant R as Redis
+  participant D as Cache disk
+  participant U as Upstreams
+  C->>H: GET /mod/@v/v1.2.3.mod
+  H->>R: GET object
+  alt Redis HIT
+    R-->>H: bytes
+  else Redis miss or disabled
+    H->>D: exists?
+    alt disk HIT
+      D-->>H: file
+    else MISS
+      H->>U: upstream 1, then 2
+      U-->>H: 200 stream
+      H->>D: temp file + atomic rename
+    end
+    H->>R: SETEX (small objects only)
   end
-  H-->>C: zip + X-Gohub-Cache
+  H->>R: HINCRBY counters
+  H-->>C: response + X-Gohub-Cache
 ```
 
-## Kebijakan cache
+## Lapisan cache dan kebijakan
 ```mermaid
 flowchart TD
-  R[Permintaan] --> K{Jenis}
-  K -->|.info .mod .zip| I[Immutable: simpan selamanya]
-  K -->|@v/list, @latest| M{Lebih tua dari MUTABLE_TTL?}
-  M -->|belum| Serve[Layani dari cache]
-  M -->|sudah| Re[Ambil ulang]
-  Re -->|upstream mati| Stale[Layani salinan lama]
+  Req[Request] --> K{Kind}
+  K -->|.zip| Z[Disk only]
+  K -->|.info .mod| I[Immutable: simpan on disk + Redis REDIS_TTL]
+  K -->|@v/list, @latest| M{Older than MUTABLE_TTL?}
+  M -->|no| Serve[Serve cache]
+  M -->|yes| Re[Refetch upstream]
+  Re -->|upstream down| Stale[Serve stale copy]
   Re -->|ok| Serve
 ```
 
 ## Model data
 ```mermaid
 erDiagram
-  ENTRIES { text rel PK  text module  text version  text kind  int size  int hits  real cached_at  real last_hit }
-  COUNTERS { text name PK  int value }
+  ENTRIES { text rel PK  text module  text version  text kind  bigint size  bigint hits  float cached_at  float last_hit }
+  COUNTERS { text name PK  bigint value }
 ```
-Path modul disimpan dengan huruf besar ter-encode di disk (`!burnt!sushi`) sesuai protokol Go, lalu di-decode untuk tampilan.
+Path modul disimpan dengan huruf besar ter-encode di disk (`!burnt!sushi`) sesuai protokol Go, lalu di-decode untuk tampilan. Penghitung di-buffer di Redis dan di-flush ke database SQL setiap `FLUSH_INTERVAL` detik serta pada setiap panggilan `/api/stats`.
+
+## Kontrol akses
+```mermaid
+flowchart TD
+  R[Permintaan masuk] --> P{Jalur proxy?}
+  P -->|ya| N{Prefiks /t/token/ valid atau alamat klien di ALLOWED_NETS atau Basic auth (AUTH_SCOPE=all)?}
+  N -->|ya| S[Layani]
+  N -->|tidak| F[403 atau 401, alamat dicatat]
+  P -->|tidak| U[Web UI dan /api: Basic auth bila AUTH_USERS diset]
+  U --> S
+```
 
 ## 👤 Author
         

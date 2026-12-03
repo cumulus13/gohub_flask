@@ -2,3 +2,7 @@ flask>=3.0,<4
 requests>=2.32
 gunicorn>=22.0
 envdot
+redis>=5.0
+psycopg[binary,pool]>=3.2
+readme-renderer>=43.0  # only for README.rst
+waitress>=3.0
